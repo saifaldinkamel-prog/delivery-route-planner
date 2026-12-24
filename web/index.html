@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Delivery Route Planner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M6 24 L13 10 L20 19 L26 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="6" cy="24" r="3.5"/>
+        <circle cx="26" cy="8" r="3.5"/>
+      </svg>
+      <div>
+        <h1>Delivery Route Planner</h1>
+        <p>Finds the shortest round trip from the warehouse to every customer and back.</p>
+      </div>
+    </div>
+    <span class="method">Traveling Salesman Problem, solved with dynamic programming</span>
+  </header>
+
+  <main class="layout">
+    <aside class="panel orders">
+      <h2>Today's deliveries</h2>
+      <p class="hint">Tick the customers to visit, or click them on the map. Point at a place to see its distances.</p>
+
+      <div class="depot">
+        <span class="depot-icon"></span>
+        <div>
+          <strong id="depotName">Warehouse</strong>
+          <span>Start and finish</span>
+        </div>
+      </div>
+
+      <div class="list-tools">
+        <span id="count">0 of 0 selected</span>
+        <div>
+          <button type="button" class="link-button" id="selectAll">Select all</button>
+          <button type="button" class="link-button" id="clearAll">Clear</button>
+        </div>
+      </div>
+
+      <ul class="customer-list" id="customerList"></ul>
+
+      <button type="button" class="primary" id="findRoute">Find best route</button>
+      <p class="error" id="error" role="alert"></p>
+    </aside>
+
+    <section class="map-area">
+      <div class="view-switch" role="tablist">
+        <button type="button" role="tab" id="mapTab" aria-selected="true">Map</button>
+        <button type="button" role="tab" id="tableTab" aria-selected="false">Distance table</button>
+      </div>
+
+      <div class="table-view" id="tableView" hidden>
+        <h2>Road distances (km)</h2>
+        <p class="hint" id="tableHint">The fixed road km between every pair of places. This is the data the algorithm uses.</p>
+        <div class="matrix-scroll">
+          <table class="matrix" id="matrixTable"></table>
+        </div>
+      </div>
+
+      <svg id="map" viewBox="0 0 1000 640" role="img" aria-label="City map with the warehouse and customers">
+        <rect x="-600" y="-400" width="2200" height="1440" class="land"/>
+        <g class="streets">
+          <path d="M-600 -80H1600M-600 0H1600M-600 80H1600M-600 160H1600M-600 240H1600M-600 320H1600M-600 400H1600M-600 480H1600M-600 560H1600M-600 640H1600M-600 720H1600"/>
+          <path d="M-160 -400V1040M-80 -400V1040M0 -400V1040M80 -400V1040M160 -400V1040M240 -400V1040M320 -400V1040M400 -400V1040M480 -400V1040M560 -400V1040M640 -400V1040M720 -400V1040M800 -400V1040M880 -400V1040M960 -400V1040M1040 -400V1040M1120 -400V1040"/>
+        </g>
+        <ellipse class="park" cx="215" cy="335" rx="85" ry="55"/>
+        <ellipse class="park" cx="95" cy="250" rx="60" ry="40"/>
+        <rect class="park" x="815" y="470" width="110" height="95" rx="18"/>
+        <path class="water" d="M1600 180 C 1200 200 900 235 830 220 C 800 230 800 290 790 310 S 700 470 640 520 S 590 620 570 1040 L 640 1040 C 650 640 690 560 720 520 S 850 330 880 290 S 1100 240 1600 230 Z"/>
+        <g class="avenues">
+          <path d="M-600 425 C 250 410 420 380 560 380 S 820 420 1600 440"/>
+          <path d="M470 -400 C 480 160 450 300 520 1040"/>
+          <path d="M-600 125 C 300 110 600 70 1600 50"/>
+        </g>
+        <g id="hoverLayer"></g>
+        <g id="routeLayer"></g>
+        <g id="pinLayer"></g>
+      </svg>
+
+      <div class="legend" id="legend">
+        <span><i class="key key-depot"></i>Warehouse</span>
+        <span><i class="key key-stop"></i>Customer</span>
+        <span><i class="key key-picked"></i>Selected</span>
+        <span><i class="key key-route"></i>Best route</span>
+      </div>
+    </section>
+
+    <aside class="panel results" id="results">
+      <div class="empty" id="emptyState">
+        <h2>No route yet</h2>
+        <p>Pick at least one customer, then press <strong>Find best route</strong>.</p>
+      </div>
+
+      <div class="answer" id="answer" hidden>
+        <h2>Best route</h2>
+        <div class="totals">
+          <div>
+            <span class="big" id="totalKm">0</span>
+            <span class="unit">km in total</span>
+          </div>
+          <div>
+            <span class="big small-big" id="minutes">0</span>
+            <span class="unit">minutes at 30 km/h</span>
+          </div>
+        </div>
+
+        <ol class="timeline" id="timeline"></ol>
+
+        <h3>How the algorithm solved it</h3>
+        <table class="facts">
+          <tbody>
+            <tr><th>Places in the problem (n)</th><td id="factN"></td></tr>
+            <tr><th>DP table size (n × 2ⁿ)</th><td id="factStates"></td></tr>
+            <tr><th>DP steps (n² × 2ⁿ)</th><td id="factSteps"></td></tr>
+            <tr><th>Routes brute force would check ((n−1)!)</th><td id="factBrute"></td></tr>
+            <tr><th>Time to solve</th><td id="factTime"></td></tr>
+          </tbody>
+        </table>
+
+      </div>
+    </aside>
+  </main>
+
+  <script src="list.js"></script>
+  <script src="table.js"></script>
+  <script src="map.js"></script>
+  <script src="results.js"></script>
+</body>
+</html>
